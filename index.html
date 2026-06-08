@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lý Tuân's Heart Effect</title>
+    <style>
+        /* Thiết lập nền đen huyền bí chuẩn phim */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Chữ hiện giữa trái tim (Đỗ Thị Anh Thư) */
+        .center-text {
+            position: absolute;
+            color: #ff4d6d;
+            font-size: 24px;
+            font-weight: bold;
+            z-index: 10;
+            text-shadow: 0 0 10px #ff4d6d, 0 0 20px #ff4d6d;
+            animation: pulse 1.5s infinite;
+            pointer-events: none; /* Không cản trở click chuột */
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="center-text">Trí Bảo ❤️ Anh Thư</div>
+    <canvas id="heartCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('heartCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Khởi tạo kích thước canvas full màn hình
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Cấu hình các tham số hiệu ứng
+        const settings = {
+            particles: {
+                length: 500, // Số lượng hạt tạo hình trái tim lớn
+                duration: 2, // Thời gian tồn tại của hạt (giây)
+                velocity: 100, // Tốc độ di chuyển
+                effect: -0.75, // Lực hút/đẩy
+                size: 30, // Kích thước hạt
+            },
+        };
+
+        // Hàm toán học để vẽ hình trái tim bằng hệ tọa độ cực
+        function pointOnHeart(t) {
+            return {
+                x: 160 * Math.pow(Math.sin(t), 3),
+                y: 130 * Math.cos(t) - 50 * Math.cos(2 * t) - 20 * Math.cos(3 * t) - 10 * Math.cos(4 * t)
+            };
+        }
+
+        // Định nghĩa lớp Hạt (Particle)
+        class Particle {
+            constructor() {
+                this.position = { x: 0, y: 0 };
+                this.velocity = { x: 0, y: 0 };
+                this.acceleration = { x: 0, y: 0 };
+                this.age = 0;
+            }
+            initialize(x, y, dx, dy) {
+                this.position.x = x;
+                this.position.y = y;
+                this.velocity.x = dx;
+                this.velocity.y = dy;
+                this.acceleration.x = dx * settings.particles.effect;
+                this.acceleration.y = dy * settings.particles.effect;
+                this.age = 0;
+            }
+            update(deltaTime) {
+                this.position.x += this.velocity.x * deltaTime;
+                this.position.y += this.velocity.y * deltaTime;
+                this.velocity.x += this.acceleration.x * deltaTime;
+                this.velocity.y += this.acceleration.y * deltaTime;
+                this.age += deltaTime;
+            }
+            draw(ctx, image) {
+                function ease(t) {
+                    return (--t) * t * t + 1;
+                }
+                const size = image.width * ease(this.age / settings.particles.duration);
+                ctx.globalAlpha = 1 - this.age / settings.particles.duration;
+                ctx.drawImage(image, this.position.x - size / 2, this.position.y - size / 2, size, size);
+            }
+        }
+
+        // Quản lý danh sách các hạt
+        class ParticlePool {
+            constructor(length) {
+                this.particles = new Array(length);
+                for (let i = 0; i < this.particles.length; i++) this.particles[i] = new Particle();
+                this.firstActive = 0;
+                this.firstFree = 0;
+                this.duration = settings.particles.duration;
+            }
+            add(x, y, dx, dy) {
+                this.particles[this.firstFree].initialize(x, y, dx, dy);
+                this.firstFree++;
+                if (this.firstFree == this.particles.length) this.firstFree = 0;
+                if (this.firstActive == this.firstFree) {
+                    this.firstActive++;
+                    if (this.firstActive == this.particles.length) this.firstActive = 0;
+                }
+            }
+            update(deltaTime) {
+                let i;
+                if (this.firstActive < this.firstFree) {
+                    for (i = this.firstActive; i < this.firstFree; i++) this.particles[i].update(deltaTime);
+                }
+                if (this.firstFree < this.firstActive) {
+                    for (i = this.firstActive; i < this.particles.length; i++) this.particles[i].update(deltaTime);
+                    for (i = 0; i < this.firstFree; i++) this.particles[i].update(deltaTime);
+                }
+                while (this.particles[this.firstActive].age >= this.duration && this.firstActive != this.firstFree) {
+                    this.firstActive++;
+                    if (this.firstActive == this.particles.length) this.firstActive = 0;
+                }
+            }
+            draw(ctx, image) {
+                let i;
+                if (this.firstActive < this.firstFree) {
+                    for (i = this.firstActive; i < this.firstFree; i++) this.particles[i].draw(ctx, image);
+                }
+                if (this.firstFree < this.firstActive) {
+                    for (i = this.firstActive; i < this.particles.length; i++) this.particles[i].draw(ctx, image);
+                    for (i = 0; i < this.firstFree; i++) this.particles[i].draw(ctx, image);
+                }
+            }
+        }
+
+        // Tạo hình ảnh hạt trái tim nhỏ để vẽ lên Canvas
+        const image = (function() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = settings.particles.size;
+            canvas.height = settings.particles.size;
+
+            function to(t) {
+                const point = pointOnHeart(t);
+                point.x = settings.particles.size / 2 + point.x * settings.particles.size / 350;
+                point.y = settings.particles.size / 2 - point.y * settings.particles.size / 350;
+                return point;
+            }
+
+            ctx.beginPath();
+            let t = -Math.PI;
+            let point = to(t);
+            ctx.moveTo(point.x, point.y);
+            while (t < Math.PI) {
+                t += 0.01;
+                point = to(t);
+                ctx.lineTo(point.x, point.y);
+            }
+            ctx.closePath();
+            // Màu sắc của trái tim (Hồng neon chuẩn phim)
+            ctx.fillStyle = '#ff4d6d';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#ff4d6d';
+            ctx.fill();
+
+            const image = new Image();
+            image.src = canvas.toDataURL();
+            return image;
+        })();
+
+        // Vòng lặp render chính
+        const particles = new ParticlePool(settings.particles.length);
+        let time;
+
+        function render() {
+            requestAnimationFrame(render);
+
+            const newTime = new Date().getTime() / 1000;
+            const deltaTime = newTime - (time || newTime);
+            time = newTime;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Tạo hạt mới dựa trên hình học trái tim lớn
+            const amount = settings.particles.length * deltaTime;
+            for (let i = 0; i < amount; i++) {
+                const pos = pointOnHeart(Math.random() * 2 * Math.PI - Math.PI);
+                const dir = { x: pos.x, y: pos.y };
+                const length = Math.sqrt(dir.x * dir.x + dir.y * dir.y);
+                dir.x /= length;
+                dir.y /= length;
+
+                // Tọa độ tâm màn hình
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2 - 30; // Hơi lệch lên trên một chút cho cân đối
+
+                particles.add(
+                    centerX + pos.x, 
+                    centerY - pos.y, 
+                    dir.x * settings.particles.velocity, 
+                    -dir.y * settings.particles.velocity
+                );
+            }
+
+            particles.update(deltaTime);
+            particles.draw(ctx, image);
+        }
+
+        render();
+    </script>
+</body>
+</html>
